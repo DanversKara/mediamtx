@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MediaMTX Portal</title>
+<style>
+:root{--bg:#0f141a;--card:#1a222c;--card2:#222e3a;--text:#e8eef4;--muted:#9db0c1;--accent:#3fa9f5;--ok:#3ecf6f;--bad:#f55d5d;--warn:#f5b83f;--border:#2c3a48}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text)}
+header{padding:16px 20px 0;display:flex;flex-wrap:wrap;gap:8px;align-items:baseline}
+header h1{font-size:22px;margin:0}
+header .sub{color:var(--muted);font-size:13px}
+nav{display:flex;gap:6px;padding:14px 20px 0;flex-wrap:wrap}
+nav button{background:var(--card);color:var(--muted);border:1px solid var(--border);border-radius:8px 8px 0 0;padding:9px 16px;cursor:pointer;font-size:15px}
+nav button.active{background:var(--card2);color:var(--text);border-bottom-color:var(--card2)}
+main{padding:18px 20px 40px;max-width:1100px}
+section{display:none}
+section.active{display:block}
+.card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:16px;margin-bottom:16px}
+.card h2{margin:0 0 12px;font-size:17px}
+.card h3{margin:18px 0 8px;font-size:15px;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--border);vertical-align:top;word-break:break-all}
+th{color:var(--muted);font-weight:600}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#5a6b7a;margin-right:6px}
+.dot.on{background:var(--ok)}
+label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
+input[type=text],input[type=password],input[type=number],select,textarea{width:100%;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:9px;font-size:15px}
+textarea{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;min-height:420px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:640px){.row{grid-template-columns:1fr}}
+.check{display:flex;align-items:center;gap:8px;margin:10px 0;font-size:15px;color:var(--text)}
+.check input{width:18px;height:18px}
+button.btn{background:var(--accent);color:#06121d;border:0;border-radius:7px;padding:10px 18px;font-size:15px;font-weight:600;cursor:pointer;margin-top:14px}
+button.btn.secondary{background:var(--card2);color:var(--text);border:1px solid var(--border)}
+button.btn.danger{background:var(--bad);color:#1d0606}
+button.small{padding:5px 11px;font-size:13px;margin:0 4px 0 0}
+a{color:var(--accent)}
+.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
+.muted{color:var(--muted);font-size:13px}
+.warn{color:var(--warn)}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:22px;background:var(--card2);border:1px solid var(--border);color:var(--text);padding:12px 20px;border-radius:9px;display:none;max-width:92vw;z-index:10;white-space:pre-wrap}
+#toast.err{border-color:var(--bad);color:#ffd7d7}
+.perms{display:flex;flex-wrap:wrap;gap:14px}
+.perms .check{margin:4px 0}
+</style>
+</head>
+<body>
+<header>
+  <h1>MediaMTX Portal</h1>
+  <span class="sub" id="headSub">loading…</span>
+</header>
+<nav>
+  <button data-tab="dashboard" class="active">Dashboard</button>
+  <button data-tab="streams">Streams</button>
+  <button data-tab="settings">Settings</button>
+  <button data-tab="users">Users</button>
+  <button data-tab="advanced">Advanced</button>
+</nav>
+<main>
+  <section id="tab-dashboard" class="active">
+    <div class="card">
+      <h2>Live streams</h2>
+      <div id="livePaths"><p class="muted">Loading…</p></div>
+      <p class="muted">Refreshes automatically. Changes you save in this portal apply immediately
+      (hot reload) and are written to <span class="mono" id="confPathDash">mediamtx.yml</span>,
+      so they survive restarts.</p>
+    </div>
+  </section>
+
+  <section id="tab-streams">
+    <div class="card">
+      <h2>Configured streams</h2>
+      <div id="confPaths"><p class="muted">Loading…</p></div>
+    </div>
+    <div class="card">
+      <h2 id="streamFormTitle">Add a stream</h2>
+      <label>Stream name (for example <span class="mono">front-door</span> or <span class="mono">cameras/porch</span>)</label>
+      <input type="text" id="sName" placeholder="my_camera">
+      <label>Source type</label>
+      <select id="sType">
+        <option value="publisher">Publisher — someone/something pushes to this stream</option>
+        <option value="rtsp">RTSP camera / source URL</option>
+        <option value="rtmp">RTMP source URL</option>
+        <option value="hls">HLS source URL</option>
+        <option value="srt">SRT source URL</option>
+        <option value="redirect">Redirect to another stream</option>
+      </select>
+      <div id="sUrlWrap" style="display:none">
+        <label id="sUrlLabel">Source URL</label>
+        <input type="text" id="sUrl" placeholder="rtsp://user:pass@192.168.1.50/stream">
+      </div>
+      <label class="check"><input type="checkbox" id="sOnDemand"> On demand — only pull the source when someone is watching</label>
+      <label class="check"><input type="checkbox" id="sRecord"> Record this stream</label>
+      <div id="sRecordWrap" style="display:none">
+        <label>Recording path</label>
+        <input type="text" id="sRecordPath" placeholder="./recordings/%path/%Y-%m-%d_%H-%M-%S-%f_%z">
+      </div>
+      <label>Max readers (0 = unlimited, blank = leave unchanged when editing)</label>
+      <input type="number" id="sMaxReaders" min="0" placeholder="0">
+      <div id="sUrls" class="muted" style="margin-top:12px"></div>
+      <button class="btn" id="sSave">Add stream</button>
+      <button class="btn secondary" id="sCancel" style="display:none">Cancel edit</button>
+    </div>
+  </section>
+
+  <section id="tab-settings">
+    <div class="card">
+      <h2>Servers</h2>
+      <p class="muted">Turn protocol servers on/off and change their listen addresses.
+      Leave an address as-is unless you know the port is free.</p>
+      <div id="serverSettings"></div>
+      <button class="btn" id="saveServers">Save servers</button>
+    </div>
+    <div class="card">
+      <h2>General</h2>
+      <div class="row">
+        <div><label>Log level</label>
+          <select id="gLogLevel"><option>error</option><option>warn</option><option>info</option><option>debug</option></select></div>
+        <div><label>Read timeout</label><input type="text" id="gReadTimeout" placeholder="10s"></div>
+        <div><label>Write timeout</label><input type="text" id="gWriteTimeout" placeholder="10s"></div>
+      </div>
+      <button class="btn" id="saveGeneral">Save general</button>
+    </div>
+    <div class="card">
+      <h2>Web portal</h2>
+      <p class="muted">This portal is reachable from the local network only.
+      Changing the address or password restarts the portal on the new settings —
+      if you change the address, reconnect at the new one.</p>
+      <div class="row">
+        <div><label>Portal address</label><input type="text" id="pAddress" placeholder=":9995"></div>
+        <div><label>Portal username (blank = no login)</label><input type="text" id="pUser" autocomplete="off"></div>
+        <div><label>Portal password</label><input type="password" id="pPass" autocomplete="new-password" placeholder=""></div>
+      </div>
+      <label class="check"><input type="checkbox" id="pAllowRemote">
+        <span>Allow connections from outside the local network
+        <span class="warn">(not recommended — requires a username and password; do not port-forward this portal)</span></span></label>
+      <button class="btn" id="savePortal">Save portal settings</button>
+    </div>
+  </section>
+
+  <section id="tab-users">
+    <div class="card">
+      <h2>Users (authInternalUsers)</h2>
+      <p class="muted">Who may publish, read, play back recordings, or use the API/metrics.
+      User <span class="mono">any</span> with no password means everyone.</p>
+      <div id="userList"><p class="muted">Loading…</p></div>
+    </div>
+    <div class="card">
+      <h2 id="userFormTitle">Add a user</h2>
+      <div class="row">
+        <div><label>Username</label><input type="text" id="uName" autocomplete="off"></div>
+        <div><label>Password</label><input type="text" id="uPass" autocomplete="off"></div>
+      </div>
+      <label>Allowed IPs / CIDRs (comma separated, blank = any IP)</label>
+      <input type="text" id="uIPs" placeholder="127.0.0.1, 192.168.1.0/24">
+      <label>Permissions</label>
+      <div class="perms" id="uPerms"></div>
+      <label>Restrict permissions to path (optional, applies to publish/read/playback)</label>
+      <input type="text" id="uPath" placeholder="my_camera">
+      <button class="btn" id="uSave">Add user</button>
+      <button class="btn secondary" id="uCancel" style="display:none">Cancel edit</button>
+    </div>
+  </section>
+
+  <section id="tab-advanced">
+    <div class="card">
+      <h2>Raw configuration (mediamtx.yml)</h2>
+      <p class="muted">The whole file, exactly as on disk. Saving validates it first —
+      an invalid file is rejected and nothing changes. The previous version is kept
+      next to it as <span class="mono">mediamtx.yml.bak</span>.</p>
+      <textarea id="rawText" spellcheck="false"></textarea>
+      <button class="btn" id="rawSave">Validate &amp; save</button>
+      <button class="btn secondary" id="rawReload">Reload from disk</button>
+    </div>
+  </section>
+</main>
+<div id="toast"></div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+let status = null, config = null, editingStream = null, editingUser = null;
+const ACTIONS = ["publish","read","playback","api","metrics","pprof"];
+const SERVERS = [
+  ["rtsp","RTSP","rtspAddress"],["rtmp","RTMP","rtmpAddress"],["hls","HLS","hlsAddress"],
+  ["webrtc","WebRTC","webrtcAddress"],["srt","SRT","srtAddress"],["moq","MoQ","moqHTTP2Address"],
+  ["api","Control API","apiAddress"],["metrics","Metrics","metricsAddress"],["playback","Playback","playbackAddress"]
+];
+
+function toast(msg, err){
+  const t = $("toast"); t.textContent = msg; t.className = err ? "err" : "";
+  t.style.display = "block";
+  clearTimeout(t._h); t._h = setTimeout(()=>t.style.display="none", err?8000:3500);
+}
+async function api(method, url, body){
+  const opts = {method, headers:{"X-Portal-Request":"1"}};
+  if(body !== undefined){ opts.headers["Content-Type"]="application/json"; opts.body = JSON.stringify(body); }
+  const r = await fetch(url, opts);
+  let data = {};
+  try{ data = await r.json(); }catch(e){}
+  if(!r.ok) throw new Error(data.error || (r.status+" "+r.statusText));
+  return data;
+}
+function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function host(){ return location.hostname; }
+function portOf(addr, fallback){
+  if(!addr) return fallback;
+  const m = String(addr).match(/:(\d+)$/);
+  return m ? m[1] : fallback;
+}
+function watchLinks(name){
+  if(!status || !status.protocols) return "";
+  const p = status.protocols, h = host(), out = [];
+  if(p.hls && p.hls.enabled) out.push('<a target="_blank" rel="noopener" href="http://'+h+":"+portOf(p.hls.address,8888)+"/"+esc(name)+'">HLS</a>');
+  if(p.webrtc && p.webrtc.enabled) out.push('<a target="_blank" rel="noopener" href="http://'+h+":"+portOf(p.webrtc.address,8889)+"/"+esc(name)+'">WebRTC</a>');
+  if(p.rtsp && p.rtsp.enabled) out.push('<span class="mono">rtsp://'+h+":"+portOf(p.rtsp.address,8554)+"/"+esc(name)+"</span>");
+  return out.join(" &nbsp; ");
+}
+function publishUrls(name){
+  if(!status || !status.protocols) return "";
+  const p = status.protocols, h = host(), out = [];
+  if(p.rtsp && p.rtsp.enabled) out.push("Publish (RTSP): <span class='mono'>rtsp://"+h+":"+portOf(p.rtsp.address,8554)+"/"+esc(name)+"</span>");
+  if(p.rtmp && p.rtmp.enabled) out.push("Publish (RTMP): <span class='mono'>rtmp://"+h+":"+portOf(p.rtmp.address,1935)+"/"+esc(name)+"</span>");
+  if(p.srt && p.srt.enabled) out.push("Publish (SRT): <span class='mono'>srt://"+h+":"+portOf(p.srt.address,8890)+"?streamid=publish:"+esc(name)+"</span>");
+  const w = watchLinks(name);
+  if(w) out.push("Watch: "+w);
+  return out.join("<br>");
+}
+
+/* tabs */
+document.querySelectorAll("nav button").forEach(b=>{
+  b.onclick = ()=>{
+    document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("active", x===b));
+    document.querySelectorAll("main section").forEach(s=>s.classList.toggle("active", s.id==="tab-"+b.dataset.tab));
+    if(b.dataset.tab==="advanced") loadRaw();
+    if(b.dataset.tab!=="dashboard") loadConfig();
+  };
+});
+
+/* dashboard */
+async function loadStatus(){
+  try{
+    status = await api("GET","/api/status");
+    $("headSub").textContent = "MediaMTX "+(status.version||"")+" · local network only"+
+      (status.authEnabled?" · login on":"")+(status.editingEnabled?"":" · editing disabled (no config file)");
+    if(status.confPath) $("confPathDash").textContent = status.confPath;
+    const rows = (status.paths||[]).map(p=>
+      "<tr><td><span class='dot"+(p.online?" on":"")+"'></span>"+esc(p.name)+"</td>"+
+      "<td>"+(p.online?"online":(p.available?"available":"offline"))+"</td>"+
+      "<td>"+esc(p.source||"—")+"</td><td>"+p.readers+"</td>"+
+      "<td>"+(p.recording?"yes":"no")+"</td><td>"+watchLinks(p.name)+"</td></tr>").join("");
+    $("livePaths").innerHTML = rows ?
+      "<table><tr><th>Stream</th><th>Status</th><th>Source</th><th>Readers</th><th>Recording</th><th>Watch</th></tr>"+rows+"</table>" :
+      "<p class='muted'>No streams are live right now. Add one in the Streams tab, or publish to a path.</p>";
+    if(editingStream===null) updateStreamUrls();
+  }catch(e){ $("livePaths").innerHTML = "<p class='warn'>"+esc(e.message)+"</p>"; }
+}
+
+/* config-driven tabs */
+async function loadConfig(){
+  try{
+    config = await api("GET","/api/config");
+    renderStreams(); renderSettings(); renderUsers();
+  }catch(e){ toast(e.message, true); }
+}
+
+function sourceKind(fields){
+  const src = (fields && fields.source) || "publisher";
+  if(src==="publisher") return "publisher";
+  if(src==="redirect") return "redirect";
+  if(src.startsWith("rtsp://")||src.startsWith("rtsps://")) return "rtsp";
+  if(src.startsWith("rtmp://")||src.startsWith("rtmps://")) return "rtmp";
+  if(src.startsWith("http://")||src.startsWith("https://")) return "hls";
+  if(src.startsWith("srt://")) return "srt";
+  return "rtsp";
+}
+function renderStreams(){
+  const paths = (config && config.paths) || {};
+  const names = Object.keys(paths).sort();
+  if(!names.length){ $("confPaths").innerHTML = "<p class='muted'>No streams configured yet.</p>"; return; }
+  $("confPaths").innerHTML = "<table><tr><th>Name</th><th>Source</th><th></th></tr>"+
+    names.map(n=>{
+      const f = paths[n] || {};
+      const src = f.source==="redirect" ? "redirect → "+(f.sourceRedirect||"") : (f.source||"publisher");
+      return "<tr><td class='mono'>"+esc(n)+"</td><td class='mono'>"+esc(src)+
+        (f.record?"<br><span class='muted'>recording</span>":"")+"</td>"+
+        "<td style='white-space:nowrap'><button class='btn secondary small' onclick='editStream("+JSON.stringify(n)+")'>Edit</button>"+
+        "<button class='btn danger small' onclick='deleteStream("+JSON.stringify(n)+")'>Delete</button></td></tr>";
+    }).join("")+"</table>";
+}
+function syncStreamForm(){
+  const t = $("sType").value;
+  $("sUrlWrap").style.display = t==="publisher" ? "none" : "block";
+  $("sUrlLabel").textContent = t==="redirect" ? "Redirect to (stream name or RTSP URL)" : "Source URL";
+  $("sRecordWrap").style.display = $("sRecord").checked ? "block" : "none";
+  updateStreamUrls();
+}
+function updateStreamUrls(){
+  const name = $("sName").value.trim();
+  $("sUrls").innerHTML = (name && $("sType").value==="publisher") ? publishUrls(name) : "";
+}
+["sType","sRecord","sName"].forEach(id=>$(id).addEventListener("input", syncStreamForm));
+
+window.editStream = function(name){
+  const f = (config.paths||{})[name] || {};
+  editingStream = name;
+  $("streamFormTitle").textContent = "Edit stream: "+name;
+  $("sSave").textContent = "Save changes";
+  $("sCancel").style.display = "inline-block";
+  $("sName").value = name; $("sName").disabled = true;
+  const kind = sourceKind(f);
+  $("sType").value = kind;
+  $("sUrl").value = kind==="redirect" ? (f.sourceRedirect||"") : (kind==="publisher" ? "" : (f.source||""));
+  $("sOnDemand").checked = !!f.sourceOnDemand;
+  $("sRecord").checked = !!f.record;
+  $("sRecordPath").value = f.recordPath || "";
+  $("sMaxReaders").value = f.maxReaders != null ? f.maxReaders : "";
+  syncStreamForm();
+  window.scrollTo(0, document.body.scrollHeight);
+};
+function resetStreamForm(){
+  editingStream = null;
+  $("streamFormTitle").textContent = "Add a stream";
+  $("sSave").textContent = "Add stream";
+  $("sCancel").style.display = "none";
+  $("sName").disabled = false;
+  ["sName","sUrl","sRecordPath","sMaxReaders"].forEach(id=>$(id).value="");
+  $("sType").value = "publisher"; $("sOnDemand").checked = false; $("sRecord").checked = false;
+  syncStreamForm();
+}
+$("sCancel").onclick = resetStreamForm;
+window.deleteStream = async function(name){
+  if(!confirm("Delete stream '"+name+"' from mediamtx.yml?")) return;
+  try{
+    await api("DELETE","/api/paths/"+name.split("/").map(encodeURIComponent).join("/"));
+    toast("Stream '"+name+"' deleted. Applied immediately and saved to mediamtx.yml.");
+    if(editingStream===name) resetStreamForm();
+    loadConfig(); loadStatus();
+  }catch(e){ toast(e.message, true); }
+};
+$("sSave").onclick = async ()=>{
+  const name = $("sName").value.trim();
+  if(!name){ toast("Give the stream a name first.", true); return; }
+  const t = $("sType").value, url = $("sUrl").value.trim();
+  const fields = {};
+  if(t==="publisher"){ fields.source = "publisher"; fields.sourceRedirect = null; }
+  else if(t==="redirect"){
+    if(!url){ toast("Enter where to redirect to.", true); return; }
+    fields.source = "redirect"; fields.sourceRedirect = url;
+  } else {
+    if(!url){ toast("Enter the source URL.", true); return; }
+    fields.source = url; fields.sourceRedirect = null;
+  }
+  fields.sourceOnDemand = $("sOnDemand").checked;
+  fields.record = $("sRecord").checked;
+  if($("sRecord").checked && $("sRecordPath").value.trim()) fields.recordPath = $("sRecordPath").value.trim();
+  if($("sMaxReaders").value !== "") fields.maxReaders = parseInt($("sMaxReaders").value,10);
+  try{
+    if(editingStream){
+      await api("PATCH","/api/paths/"+editingStream.split("/").map(encodeURIComponent).join("/"), {fields});
+      toast("Stream '"+name+"' saved. Applied immediately and written to mediamtx.yml.");
+    } else {
+      await api("POST","/api/paths", {name, fields});
+      toast("Stream '"+name+"' added. Applied immediately and written to mediamtx.yml.");
+    }
+    resetStreamForm(); loadConfig(); loadStatus();
+  }catch(e){ toast(e.message, true); }
+};
+
+/* settings */
+function renderSettings(){
+  if(!config) return;
+  $("serverSettings").innerHTML = SERVERS.map(([key,label,addrKey])=>
+    "<div class='row'><div><label class='check'><input type='checkbox' id='srv_"+key+"'> "+label+"</label></div>"+
+    "<div><label>"+label+" address</label><input type='text' id='addr_"+key+"'></div></div>").join("");
+  SERVERS.forEach(([key,,addrKey])=>{
+    const proto = status && status.protocols ? status.protocols[key] : null;
+    $("srv_"+key).checked = config[key] != null ? !!config[key] : !!(proto && proto.enabled);
+    $("addr_"+key).value = config[addrKey] || (proto ? proto.address : "") || "";
+  });
+  $("gLogLevel").value = config.logLevel || "info";
+  $("gReadTimeout").value = config.readTimeout || "10s";
+  $("gWriteTimeout").value = config.writeTimeout || "10s";
+  $("pAddress").value = config.portalAddress || ":9995";
+  $("pUser").value = config.portalUser || "";
+  $("pPass").value = "";
+  $("pPass").placeholder = config.portalPass ? "unchanged (password is set)" : "no password set";
+  $("pAllowRemote").checked = !!config.portalAllowRemote;
+}
+$("saveServers").onclick = async ()=>{
+  const body = {};
+  SERVERS.forEach(([key,,addrKey])=>{
+    body[key] = $("srv_"+key).checked;
+    const addr = $("addr_"+key).value.trim();
+    if(addr) body[addrKey] = addr;
+  });
+  try{ await api("PATCH","/api/global", body);
+    toast("Servers saved. Applied immediately and written to mediamtx.yml."); loadConfig(); loadStatus();
+  }catch(e){ toast(e.message, true); }
+};
+$("saveGeneral").onclick = async ()=>{
+  try{ await api("PATCH","/api/global", {
+      logLevel: $("gLogLevel").value,
+      readTimeout: $("gReadTimeout").value.trim(),
+      writeTimeout: $("gWriteTimeout").value.trim()});
+    toast("General settings saved. Applied immediately and written to mediamtx.yml."); loadConfig();
+  }catch(e){ toast(e.message, true); }
+};
+$("savePortal").onclick = async ()=>{
+  const body = {
+    portalAddress: $("pAddress").value.trim() || ":9995",
+    portalUser: $("pUser").value.trim(),
+    portalAllowRemote: $("pAllowRemote").checked
+  };
+  if($("pPass").value !== "") body.portalPass = $("pPass").value;
+  if(body.portalUser === "") body.portalPass = "";
+  try{ await api("PATCH","/api/global", body);
+    toast("Portal settings saved. The portal restarts on the new settings — reconnect if you changed the address or password.");
+    setTimeout(loadConfig, 1200);
+  }catch(e){ toast(e.message, true); }
+};
+
+/* users */
+$("uPerms").innerHTML = ACTIONS.map(a=>
+  "<label class='check'><input type='checkbox' id='perm_"+a+"'> "+a+"</label>").join("");
+function renderUsers(){
+  const users = (config && config.authInternalUsers) || [];
+  if(!users.length){
+    $("userList").innerHTML = "<p class='muted'>No users in the file — MediaMTX defaults apply "+
+      "(anyone may publish/read/playback; API/metrics/pprof from localhost only). "+
+      "Adding a user here replaces those defaults, so add every user you need.</p>";
+    return;
+  }
+  $("userList").innerHTML = "<table><tr><th>User</th><th>IPs</th><th>Permissions</th><th></th></tr>"+
+    users.map((u,i)=>{
+      const perms = (u.permissions||[]).map(p=>esc(p.action)+(p.path?" ("+esc(p.path)+")":"")).join(", ");
+      return "<tr><td class='mono'>"+esc(u.user)+"</td><td class='mono'>"+esc((u.ips||[]).join(", ")||"any")+"</td>"+
+        "<td>"+perms+"</td><td style='white-space:nowrap'>"+
+        "<button class='btn secondary small' onclick='editUser("+i+")'>Edit</button>"+
+        "<button class='btn danger small' onclick='deleteUser("+i+")'>Delete</button></td></tr>";
+    }).join("")+"</table>";
+}
+window.editUser = function(i){
+  const u = (config.authInternalUsers||[])[i] || {};
+  editingUser = i;
+  $("userFormTitle").textContent = "Edit user: "+(u.user||"");
+  $("uSave").textContent = "Save changes";
+  $("uCancel").style.display = "inline-block";
+  $("uName").value = u.user || "";
+  $("uPass").value = u.pass || "";
+  $("uIPs").value = (u.ips||[]).join(", ");
+  const perms = u.permissions || [];
+  ACTIONS.forEach(a=>$("perm_"+a).checked = perms.some(p=>p.action===a));
+  const withPath = perms.find(p=>p.path);
+  $("uPath").value = withPath ? withPath.path : "";
+  window.scrollTo(0, document.body.scrollHeight);
+};
+function resetUserForm(){
+  editingUser = null;
+  $("userFormTitle").textContent = "Add a user";
+  $("uSave").textContent = "Add user";
+  $("uCancel").style.display = "none";
+  ["uName","uPass","uIPs","uPath"].forEach(id=>$(id).value="");
+  ACTIONS.forEach(a=>$("perm_"+a).checked=false);
+}
+$("uCancel").onclick = resetUserForm;
+window.deleteUser = async function(i){
+  const u = (config.authInternalUsers||[])[i] || {};
+  if(!confirm("Delete user '"+(u.user||i)+"'?")) return;
+  try{ await api("DELETE","/api/users/"+i);
+    toast("User deleted. Applied immediately and written to mediamtx.yml.");
+    if(editingUser===i) resetUserForm();
+    loadConfig();
+  }catch(e){ toast(e.message, true); }
+};
+$("uSave").onclick = async ()=>{
+  const name = $("uName").value.trim();
+  if(!name){ toast("Give the user a name first.", true); return; }
+  const path = $("uPath").value.trim();
+  const permissions = ACTIONS.filter(a=>$("perm_"+a).checked)
+    .map(a=> (path && ["publish","read","playback"].includes(a)) ? {action:a, path} : {action:a});
+  const ips = $("uIPs").value.split(",").map(s=>s.trim()).filter(Boolean);
+  const body = {user:name, pass:$("uPass").value, ips, permissions};
+  try{
+    if(editingUser !== null) await api("PATCH","/api/users/"+editingUser, body);
+    else await api("POST","/api/users", body);
+    toast("User '"+name+"' saved. Applied immediately and written to mediamtx.yml.");
+    resetUserForm(); loadConfig();
+  }catch(e){ toast(e.message, true); }
+};
+
+/* advanced */
+async function loadRaw(){
+  try{ const d = await api("GET","/api/raw"); $("rawText").value = d.content; }
+  catch(e){ toast(e.message, true); }
+}
+$("rawReload").onclick = loadRaw;
+$("rawSave").onclick = async ()=>{
+  try{ await api("PUT","/api/raw", {content: $("rawText").value});
+    toast("Configuration saved. Applied immediately; previous version kept as .bak.");
+    loadConfig(); loadStatus();
+  }catch(e){ toast(e.message, true); }
+};
+
+syncStreamForm();
+loadStatus();
+loadConfig();
+setInterval(loadStatus, 5000);
+</script>
+</body>
+</html>

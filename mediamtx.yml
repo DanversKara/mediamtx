@@ -226,6 +226,29 @@ playbackAllowOrigins: ["*"]
 playbackTrustedProxies: []
 
 ###############################################
+# Global settings -> Web portal
+
+# Enable the web portal, a browser-based page for viewing streams and
+# editing this configuration file without using a terminal.
+# The portal is disabled by default. When enabled, open
+# http://<local-ip>:9995 from a device on the local network.
+# By default only local-network clients (loopback, private, link-local
+# and CGNAT/Tailscale addresses) can connect; do not port-forward it.
+portal: false
+# Address of the TCP/HTTP listener.
+portalAddress: :9995
+# Optional username for HTTP basic authentication.
+# Set both portalUser and portalPass to require a login, or leave
+# both empty to allow anyone on the local network.
+portalUser:
+# Optional password for HTTP basic authentication.
+portalPass:
+# Allow clients outside the local network to connect.
+# This requires portalUser and portalPass to be set, and is not
+# recommended: the portal can change the whole configuration.
+portalAllowRemote: false
+
+###############################################
 # Global settings -> RTSP server
 
 # Enable the RTSP server, which allows to publish and read streams with the RTSP protocol.

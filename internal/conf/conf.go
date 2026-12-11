@@ -347,6 +347,13 @@ type Conf struct {
 	PlaybackAllowOrigins   []string   `json:"playbackAllowOrigins"`
 	PlaybackTrustedProxies IPNetworks `json:"playbackTrustedProxies"`
 
+	// Web portal
+	Portal            bool   `json:"portal"`
+	PortalAddress     string `json:"portalAddress"`
+	PortalUser        string `json:"portalUser"`
+	PortalPass        string `json:"portalPass"`
+	PortalAllowRemote bool   `json:"portalAllowRemote"`
+
 	// RTSP server
 	RTSP                  bool             `json:"rtsp"`
 	RTSPDisable           *bool            `json:"rtspDisable,omitempty" deprecated:"true"`
@@ -502,6 +509,9 @@ func (conf *Conf) setDefaults() {
 	conf.PlaybackServerKey = "server.key"
 	conf.PlaybackServerCert = "server.crt"
 	conf.PlaybackAllowOrigins = []string{"*"}
+
+	// Web portal (disabled by default; LAN-only when enabled)
+	conf.PortalAddress = ":9995"
 
 	// RTSP server
 	conf.RTSP = true
@@ -787,6 +797,24 @@ func (conf *Conf) validate(l logger.Writer) error {
 		if conf.PlaybackAddress == "" {
 			return fmt.Errorf("'playbackAddress' must be set when playback is enabled")
 		}
+	}
+
+	// Web portal
+
+	if conf.Portal && conf.PortalAddress == "" {
+		return fmt.Errorf("'portalAddress' must be set when portal is enabled")
+	}
+
+	if (conf.PortalUser == "") != (conf.PortalPass == "") {
+		return fmt.Errorf("'portalUser' and 'portalPass' must be both set or both empty")
+	}
+
+	if err := checkNotRedacted(conf.PortalPass); err != nil {
+		return fmt.Errorf("'portalPass' %w", err)
+	}
+
+	if conf.PortalAllowRemote && (conf.PortalUser == "" || conf.PortalPass == "") {
+		return fmt.Errorf("'portalAllowRemote' requires 'portalUser' and 'portalPass' to be set")
 	}
 
 	// RTSP server (deprecated params)

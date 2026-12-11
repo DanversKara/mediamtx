@@ -571,6 +571,17 @@ components:
           type: array
           items:
             type: string
+        portal:
+          type: boolean
+          description: Web portal
+        portalAddress:
+          type: string
+        portalAllowRemote:
+          type: boolean
+        portalPass:
+          type: string
+        portalUser:
+          type: string
         pprof:
           type: boolean
           description: PPROF

@@ -98,6 +98,7 @@ func redactConfig(c *conf.Conf) *conf.Conf {
 	}
 
 	c.HLSCDNSecret = redactSecretString(c.HLSCDNSecret)
+	c.PortalPass = redactSecretString(c.PortalPass)
 
 	if c.WebRTCICEServers != nil {
 		for i, server := range *c.WebRTCICEServers {
@@ -245,6 +246,7 @@ func restoreRedactedGlobalValues(values any, old *conf.Conf) error {
 	}
 
 	restoreStringField(rv, "HLSCDNSecret", old.HLSCDNSecret)
+	restoreStringField(rv, "PortalPass", old.PortalPass)
 	restoreURLField(rv, "AuthHTTPAddress", old.AuthHTTPAddress)
 	restoreURLField(rv, "AuthJWTJWKS", old.AuthJWTJWKS)
 	restoreURLField(rv, "ExternalAuthenticationURL", old.AuthHTTPAddress)

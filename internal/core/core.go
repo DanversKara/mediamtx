@@ -30,6 +30,7 @@ import (
 	"github.com/bluenviron/mediamtx/internal/logger"
 	"github.com/bluenviron/mediamtx/internal/metrics"
 	"github.com/bluenviron/mediamtx/internal/playback"
+	"github.com/bluenviron/mediamtx/internal/portal"
 	"github.com/bluenviron/mediamtx/internal/pprof"
 	"github.com/bluenviron/mediamtx/internal/recordcleaner"
 	"github.com/bluenviron/mediamtx/internal/rlimit"
@@ -232,6 +233,7 @@ type Core struct {
 	srtServer       *srt.Server
 	moqServer       *moq.Server
 	api             *api.API
+	portal          *portal.Server
 	confWatcher     *confwatcher.ConfWatcher
 
 	confMutex       sync.RWMutex
@@ -1060,6 +1062,29 @@ func (p *Core) createResources(initial bool) error {
 		p.api = i
 	}
 
+	if p.conf.Portal &&
+		p.portal == nil {
+		i := &portal.Server{
+			Address:      p.conf.PortalAddress,
+			User:         p.conf.PortalUser,
+			Pass:         p.conf.PortalPass,
+			AllowRemote:  p.conf.PortalAllowRemote,
+			ConfPath:     p.confPath,
+			Version:      string(version),
+			Started:      started,
+			ReadTimeout:  p.conf.ReadTimeout,
+			WriteTimeout: p.conf.WriteTimeout,
+			DumpPackets:  p.conf.DumpPackets,
+			PathManager:  p.pathManager,
+			Parent:       p,
+		}
+		err = i.Initialize()
+		if err != nil {
+			return err
+		}
+		p.portal = i
+	}
+
 	if initial && p.confPath != "" {
 		cf := &confwatcher.ConfWatcher{FilePath: p.confPath}
 		err = cf.Initialize()
@@ -1377,9 +1402,25 @@ func (p *Core) closeResources(newConf *conf.Conf) error {
 		closeSRTServer ||
 		closeMoQServer
 
+	closePortal := newConf == nil ||
+		newConf.Portal != p.conf.Portal ||
+		newConf.PortalAddress != p.conf.PortalAddress ||
+		newConf.PortalUser != p.conf.PortalUser ||
+		newConf.PortalPass != p.conf.PortalPass ||
+		newConf.PortalAllowRemote != p.conf.PortalAllowRemote ||
+		newConf.ReadTimeout != p.conf.ReadTimeout ||
+		newConf.WriteTimeout != p.conf.WriteTimeout ||
+		newConf.DumpPackets != p.conf.DumpPackets ||
+		closePathManager
+
 	if newConf == nil && p.confWatcher != nil {
 		p.confWatcher.Close()
 		p.confWatcher = nil
+	}
+
+	if closePortal && p.portal != nil {
+		p.portal.Close()
+		p.portal = nil
 	}
 
 	if p.api != nil {
