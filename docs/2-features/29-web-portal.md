@@ -29,6 +29,8 @@ portalPass: change-me
 
 Both must be set, or both left empty. `portalAllowRemote: true` additionally allows public IP addresses, and is only accepted when a username and password are set; this is not recommended.
 
+Saved secrets are never sent to the browser: passwords, passphrases, tokens and credentials embedded in URLs (camera sources, forward destinations, SRT parameters) are shown as `<redacted>` in every portal view, including the raw YAML editor. Leaving a `<redacted>` placeholder unchanged when saving keeps the saved secret; typing a new value changes it. Without a login, however, any device on the local network can still view and change settings, so setting a username and password is recommended — the portal shows a warning banner until one is set.
+
 ## Persistence and hot reload
 
 Every change made in the portal is written to `mediamtx.yml` itself, so it persists across restarts, and the existing configuration watcher hot-reloads it, so it applies immediately without restarting MediaMTX. Before saving, the new file is validated: an invalid change is rejected, shown in the page, and the file on disk is left untouched. The previous version of the file is kept next to it as `mediamtx.yml.bak`. Comments in the file are preserved.

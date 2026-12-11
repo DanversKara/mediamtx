@@ -324,14 +324,14 @@ func (s *Server) onStatus(ctx *gin.Context) {
 		"confPath":       s.ConfPath,
 		"editingEnabled": s.ConfPath != "",
 		"allowRemote":    s.AllowRemote,
-		"authEnabled":    s.User != "",
+		"authEnabled":    s.User != "" && s.Pass != "",
 		"paths":          paths,
 		"protocols":      protocols,
 	})
 }
 
 func (s *Server) onConfigGet(ctx *gin.Context) {
-	out, err := s.file().decode()
+	out, err := s.file().decodeRedacted()
 	if err != nil {
 		writeError(ctx, http.StatusBadRequest, err)
 		return
@@ -361,6 +361,30 @@ func fieldsFrom(body map[string]any) (map[string]any, error) {
 	return fields, nil
 }
 
+// restoreSecrets puts saved secrets back into a value being saved
+// wherever the redaction placeholder came back unchanged. oldV is the
+// corresponding value currently in the file (nil for a new entry).
+// Returns false after writing an error response.
+func (s *Server) restoreSecrets(ctx *gin.Context, newV any, oldV any, key string) (any, bool) {
+	restored, err := restoreValue(newV, oldV, key)
+	if err != nil {
+		writeError(ctx, http.StatusBadRequest, err)
+		return nil, false
+	}
+	return restored, true
+}
+
+// currentConfig decodes the file as-is (with secrets) for restore
+// lookups. A broken file yields an empty config: placeholders then
+// fail to restore, and the edit itself fails to parse the file.
+func (s *Server) currentConfig() map[string]any {
+	cfg, err := s.file().decode()
+	if err != nil {
+		return map[string]any{}
+	}
+	return cfg
+}
+
 func (s *Server) onPathAdd(ctx *gin.Context) {
 	body, err := decodeJSONBody(ctx)
 	if err != nil {
@@ -378,6 +402,11 @@ func (s *Server) onPathAdd(ctx *gin.Context) {
 		writeError(ctx, http.StatusBadRequest, err)
 		return
 	}
+	restored, ok := s.restoreSecrets(ctx, fields, nil, "")
+	if !ok {
+		return
+	}
+	fields = restored.(map[string]any)
 
 	s.edit(ctx, func(root *yaml.Node) error {
 		paths, err := ensureMapping(root, "paths")
@@ -414,6 +443,15 @@ func (s *Server) onPathPatch(ctx *gin.Context) {
 		// also accept a bare fields object
 		fields = body
 	}
+	var oldPath any
+	if paths, ok := s.currentConfig()["paths"].(map[string]any); ok {
+		oldPath = paths[name]
+	}
+	restored, ok := s.restoreSecrets(ctx, fields, oldPath, "")
+	if !ok {
+		return
+	}
+	fields = restored.(map[string]any)
 
 	s.edit(ctx, func(root *yaml.Node) error {
 		paths, err := ensureMapping(root, "paths")
@@ -469,6 +507,12 @@ func (s *Server) onGlobalPatch(ctx *gin.Context) {
 		}
 	}
 
+	restored, ok := s.restoreSecrets(ctx, body, s.currentConfig(), "")
+	if !ok {
+		return
+	}
+	body = restored.(map[string]any)
+
 	s.edit(ctx, func(root *yaml.Node) error {
 		for key, value := range body {
 			mapSet(root, key, value)
@@ -484,6 +528,12 @@ func (s *Server) onPathDefaultsPatch(ctx *gin.Context) {
 		return
 	}
 
+	restored, ok := s.restoreSecrets(ctx, body, s.currentConfig()["pathDefaults"], "")
+	if !ok {
+		return
+	}
+	body = restored.(map[string]any)
+
 	s.edit(ctx, func(root *yaml.Node) error {
 		defaults, err := ensureMapping(root, "pathDefaults")
 		if err != nil {
@@ -497,7 +547,7 @@ func (s *Server) onPathDefaultsPatch(ctx *gin.Context) {
 }
 
 func (s *Server) onUsersGet(ctx *gin.Context) {
-	cfg, err := s.file().decode()
+	cfg, err := s.file().decodeRedacted()
 	if err != nil {
 		writeError(ctx, http.StatusBadRequest, err)
 		return
@@ -534,6 +584,11 @@ func (s *Server) onUserAdd(ctx *gin.Context) {
 		writeError(ctx, http.StatusBadRequest, err)
 		return
 	}
+	restored, ok := s.restoreSecrets(ctx, user, nil, "")
+	if !ok {
+		return
+	}
+	user = restored.(map[string]any)
 
 	s.edit(ctx, func(root *yaml.Node) error {
 		users, err := ensureSequence(root, "authInternalUsers")
@@ -565,6 +620,16 @@ func (s *Server) onUserPatch(ctx *gin.Context) {
 		writeError(ctx, http.StatusBadRequest, err)
 		return
 	}
+	var oldUser any
+	if users, ok := s.currentConfig()["authInternalUsers"].([]any); ok &&
+		index >= 0 && index < len(users) {
+		oldUser = users[index]
+	}
+	restored, ok := s.restoreSecrets(ctx, user, oldUser, "")
+	if !ok {
+		return
+	}
+	user = restored.(map[string]any)
 
 	s.edit(ctx, func(root *yaml.Node) error {
 		users, err := ensureSequence(root, "authInternalUsers")
@@ -600,12 +665,12 @@ func (s *Server) onUserDelete(ctx *gin.Context) {
 }
 
 func (s *Server) onRawGet(ctx *gin.Context) {
-	byts, err := s.file().read()
+	content, err := s.file().rawRedacted()
 	if err != nil {
 		writeError(ctx, http.StatusBadRequest, err)
 		return
 	}
-	ctx.JSON(http.StatusOK, gin.H{"content": string(byts)})
+	ctx.JSON(http.StatusOK, gin.H{"content": content})
 }
 
 func (s *Server) onRawPut(ctx *gin.Context) {
@@ -622,7 +687,7 @@ func (s *Server) onRawPut(ctx *gin.Context) {
 
 	s.editMutex.Lock()
 	defer s.editMutex.Unlock()
-	if err := s.file().saveRaw([]byte(content)); err != nil {
+	if err := s.file().saveRawRestored([]byte(content)); err != nil {
 		writeError(ctx, http.StatusBadRequest, err)
 		return
 	}

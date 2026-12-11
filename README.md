@@ -103,10 +103,15 @@ Security: the portal only answers **local-network** clients (loopback, private
 LAN addresses, link-local, and CGNAT/Tailscale addresses). A public internet IP
 gets `403`, and requests with a public hostname in the `Host` header are
 rejected too (DNS-rebinding protection). Do **not** port-forward the portal.
-Optionally set both `portalUser` and `portalPass` to require a login — a good
-idea if other people share your LAN. `portalAllowRemote: true` lets non-LAN
-clients in and requires a username/password; leave it `false` unless you really
-mean it.
+Saved secrets are never sent to the browser: passwords, passphrases, tokens
+and credentials embedded in URLs are shown as `<redacted>` in every portal
+view (including the raw editor), and leaving a `<redacted>` placeholder
+unchanged on save keeps the saved secret — type a new value to change it.
+That said, without a login **any device on the local network can still view
+and change settings**, so set both `portalUser` and `portalPass` to require
+a login; the portal shows a warning banner until you do.
+`portalAllowRemote: true` lets non-LAN clients in and requires a
+username/password; leave it `false` unless you really mean it.
 
 #### Forwarding a camera from another house (friend's camera setup)
 

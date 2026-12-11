@@ -41,6 +41,8 @@ a{color:var(--accent)}
 .mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
 .muted{color:var(--muted);font-size:13px}
 .warn{color:var(--warn)}
+#authBanner{display:block;background:#4a1616;border:2px solid var(--bad);color:#ffe1e1;border-radius:10px;padding:14px 18px;margin:16px 20px 0;font-size:15px;line-height:1.45}
+#authBanner strong{color:#fff}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:22px;background:var(--card2);border:1px solid var(--border);color:var(--text);padding:12px 20px;border-radius:9px;display:none;max-width:92vw;z-index:10;white-space:pre-wrap}
 #toast.err{border-color:var(--bad);color:#ffd7d7}
 .perms{display:flex;flex-wrap:wrap;gap:14px}
@@ -52,6 +54,14 @@ a{color:var(--accent)}
   <h1>MediaMTX Portal</h1>
   <span class="sub" id="headSub">loading…</span>
 </header>
+<div id="authBanner" role="alert">
+  <strong>Warning: no portal login is set.</strong>
+  Any device on your local network can open this portal and view or change
+  these settings. Saved passwords and passphrases are hidden
+  (<span class="mono">&lt;redacted&gt;</span>), but streams and settings can
+  still be changed or deleted. Set a Portal username and password in the
+  <strong>Settings</strong> tab to require a login.
+</div>
 <nav>
   <button data-tab="dashboard" class="active">Dashboard</button>
   <button data-tab="streams">Streams</button>
@@ -104,6 +114,9 @@ a{color:var(--accent)}
       server, for example another MediaMTX at a different house over SRT)</label>
       <textarea id="sForward" rows="2" spellcheck="false"
         placeholder="srt://other-house-address:8890?streamid=publish:my_camera&passphrase=long-secret"></textarea>
+      <p class="muted">Saved passwords/passphrases in URLs are shown as
+      <span class="mono">&lt;redacted&gt;</span>; leave those placeholders unchanged to keep
+      the saved secret, or type a new value to change it.</p>
       <p class="muted">Leave blank for no forwarding. SRT is recommended between houses:
       it handles internet packet loss and the passphrase keeps strangers out.
       The destination must be expecting the stream (a MediaMTX path with a publish user).</p>
@@ -152,7 +165,9 @@ a{color:var(--accent)}
     <div class="card">
       <h2>Users (authInternalUsers)</h2>
       <p class="muted">Who may publish, read, play back recordings, or use the API/metrics.
-      User <span class="mono">any</span> with no password means everyone.</p>
+      User <span class="mono">any</span> with no password means everyone.
+      Saved passwords are shown as <span class="mono">&lt;redacted&gt;</span> when editing;
+      leave that unchanged to keep the password, or type a new one.</p>
       <div id="userList"><p class="muted">Loading…</p></div>
     </div>
     <div class="card">
@@ -175,7 +190,10 @@ a{color:var(--accent)}
   <section id="tab-advanced">
     <div class="card">
       <h2>Raw configuration (mediamtx.yml)</h2>
-      <p class="muted">The whole file, exactly as on disk. Saving validates it first —
+      <p class="muted">The whole file, with saved passwords and passphrases hidden as
+      <span class="mono">&lt;redacted&gt;</span>. Leave a
+      <span class="mono">&lt;redacted&gt;</span> placeholder unchanged to keep the saved
+      secret; type a new value to change it. Saving validates first —
       an invalid file is rejected and nothing changes. The previous version is kept
       next to it as <span class="mono">mediamtx.yml.bak</span>.</p>
       <textarea id="rawText" spellcheck="false"></textarea>
@@ -251,8 +269,9 @@ document.querySelectorAll("nav button").forEach(b=>{
 async function loadStatus(){
   try{
     status = await api("GET","/api/status");
+    $("authBanner").style.display = status.authEnabled ? "none" : "block";
     $("headSub").textContent = "MediaMTX "+(status.version||"")+" · local network only"+
-      (status.authEnabled?" · login on":"")+(status.editingEnabled?"":" · editing disabled (no config file)");
+      (status.authEnabled?" · login on":" · NO LOGIN SET")+(status.editingEnabled?"":" · editing disabled (no config file)");
     if(status.confPath) $("confPathDash").textContent = status.confPath;
     const rows = (status.paths||[]).map(p=>
       "<tr><td><span class='dot"+(p.online?" on":"")+"'></span>"+esc(p.name)+"</td>"+
