@@ -217,6 +217,38 @@ func TestPathAddEditDeletePreservesComments(t *testing.T) {
 	require.Contains(t, string(byts), "# my precious comment")
 }
 
+func TestPathForwardSaveAndClear(t *testing.T) {
+	s, confPath := testServer(t, testConf)
+	handler := s.handler()
+
+	// add a camera forwarding over SRT to another house
+	rec := doReq(handler, http.MethodPost, "/api/paths",
+		`{"name":"friendcam","fields":{"source":"rtsp://192.168.1.60/stream",`+
+			`"forward":[{"dest":"srt://203.0.113.9:8890?streamid=publish:friendcam&passphrase=long-secret"}]}}`,
+		"192.168.1.10:1234", nil)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+
+	byts, err := os.ReadFile(confPath)
+	require.NoError(t, err)
+	require.Contains(t, string(byts), "forward:")
+	require.Contains(t, string(byts),
+		"dest: srt://203.0.113.9:8890?streamid=publish:friendcam&passphrase=long-secret")
+
+	// config endpoint round-trips the forward entry for the form
+	rec = doReq(handler, http.MethodGet, "/api/config", "", "127.0.0.1:1234", nil)
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.Contains(t, rec.Body.String(), "srt://203.0.113.9:8890")
+
+	// clearing the field removes forwarding
+	rec = doReq(handler, http.MethodPatch, "/api/paths/friendcam",
+		`{"fields":{"forward":[]}}`, "127.0.0.1:1234", nil)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+
+	byts, err = os.ReadFile(confPath)
+	require.NoError(t, err)
+	require.NotContains(t, string(byts), "203.0.113.9")
+}
+
 func TestInvalidGlobalRejectedFileUnchanged(t *testing.T) {
 	s, confPath := testServer(t, testConf)
 	handler := s.handler()

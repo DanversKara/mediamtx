@@ -27,7 +27,8 @@ th{color:var(--muted);font-weight:600}
 .dot.on{background:var(--ok)}
 label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
 input[type=text],input[type=password],input[type=number],select,textarea{width:100%;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:9px;font-size:15px}
-textarea{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;min-height:420px}
+textarea{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
+#rawText{min-height:420px}
 .row{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 @media(max-width:640px){.row{grid-template-columns:1fr}}
 .check{display:flex;align-items:center;gap:8px;margin:10px 0;font-size:15px;color:var(--text)}
@@ -99,6 +100,13 @@ a{color:var(--accent)}
       </div>
       <label>Max readers (0 = unlimited, blank = leave unchanged when editing)</label>
       <input type="number" id="sMaxReaders" min="0" placeholder="0">
+      <label>Forward to (optional, one destination URL per line — send this stream to another
+      server, for example another MediaMTX at a different house over SRT)</label>
+      <textarea id="sForward" rows="2" spellcheck="false"
+        placeholder="srt://other-house-address:8890?streamid=publish:my_camera&passphrase=long-secret"></textarea>
+      <p class="muted">Leave blank for no forwarding. SRT is recommended between houses:
+      it handles internet packet loss and the passphrase keeps strangers out.
+      The destination must be expecting the stream (a MediaMTX path with a publish user).</p>
       <div id="sUrls" class="muted" style="margin-top:12px"></div>
       <button class="btn" id="sSave">Add stream</button>
       <button class="btn secondary" id="sCancel" style="display:none">Cancel edit</button>
@@ -285,7 +293,9 @@ function renderStreams(){
       const f = paths[n] || {};
       const src = f.source==="redirect" ? "redirect → "+(f.sourceRedirect||"") : (f.source||"publisher");
       return "<tr><td class='mono'>"+esc(n)+"</td><td class='mono'>"+esc(src)+
-        (f.record?"<br><span class='muted'>recording</span>":"")+"</td>"+
+        (f.record?"<br><span class='muted'>recording</span>":"")+
+        ((f.forward&&f.forward.length)?"<br><span class='muted'>forwarding → "+
+          esc(f.forward.map(d=>d.dest||d).join(", "))+"</span>":"")+"</td>"+
         "<td style='white-space:nowrap'><button class='btn secondary small' onclick='editStream("+JSON.stringify(n)+")'>Edit</button>"+
         "<button class='btn danger small' onclick='deleteStream("+JSON.stringify(n)+")'>Delete</button></td></tr>";
     }).join("")+"</table>";
@@ -317,6 +327,7 @@ window.editStream = function(name){
   $("sRecord").checked = !!f.record;
   $("sRecordPath").value = f.recordPath || "";
   $("sMaxReaders").value = f.maxReaders != null ? f.maxReaders : "";
+  $("sForward").value = (f.forward||[]).map(d=>d.dest||d).join("\n");
   syncStreamForm();
   window.scrollTo(0, document.body.scrollHeight);
 };
@@ -326,7 +337,7 @@ function resetStreamForm(){
   $("sSave").textContent = "Add stream";
   $("sCancel").style.display = "none";
   $("sName").disabled = false;
-  ["sName","sUrl","sRecordPath","sMaxReaders"].forEach(id=>$(id).value="");
+  ["sName","sUrl","sRecordPath","sMaxReaders","sForward"].forEach(id=>$(id).value="");
   $("sType").value = "publisher"; $("sOnDemand").checked = false; $("sRecord").checked = false;
   syncStreamForm();
 }
@@ -357,6 +368,13 @@ $("sSave").onclick = async ()=>{
   fields.record = $("sRecord").checked;
   if($("sRecord").checked && $("sRecordPath").value.trim()) fields.recordPath = $("sRecordPath").value.trim();
   if($("sMaxReaders").value !== "") fields.maxReaders = parseInt($("sMaxReaders").value,10);
+  const fwdLines = $("sForward").value.split("\n").map(x=>x.trim()).filter(Boolean);
+  const existingFwd = (editingStream && config.paths && config.paths[editingStream] &&
+    config.paths[editingStream].forward) || [];
+  fields.forward = fwdLines.map(dest=>{
+    const prev = existingFwd.find(d=>(d.dest||d)===dest);
+    return prev && typeof prev==="object" ? prev : {dest};
+  });
   try{
     if(editingStream){
       await api("PATCH","/api/paths/"+editingStream.split("/").map(encodeURIComponent).join("/"), {fields});
