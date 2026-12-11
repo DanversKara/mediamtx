@@ -17,6 +17,16 @@
 
 <br>
 
+> ## 🌐 THIS VERSION HAS A WEB PORTAL GUI
+>
+> **This fork of MediaMTX includes a built-in web portal GUI that upstream MediaMTX does not have.**
+> No terminal needed: add cameras and streams, change settings, and manage users
+> from a browser page. The portal is **LAN-only** — it only answers devices on your
+> local network (public internet IPs get `403`), so your settings stay protected.
+> It is off by default; enable it with `portal: true` in `mediamtx.yml` (or
+> `MTX_PORTAL=true`), then open `http://<local-ip>:9995`.
+> Full details: [Web portal GUI](#web-portal-gui-this-fork) below.
+
 _MediaMTX_ is a ready-to-use and zero-dependency live media server and media proxy that allows to publish, read, proxy, record and playback real-time video and audio streams. It has been conceived as a "media router" that routes media streams from one end to the other, with a focus on efficiency and portability.
 
 <div align="center">
