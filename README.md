@@ -1,3 +1,4 @@
+THIS VERSION HAS A WEB PORTAL GUI - no more by hand unless something is missing.
 <h1 align="center">
   <a href="https://mediamtx.org">
     <img src="logo.png" alt="MediaMTX">
