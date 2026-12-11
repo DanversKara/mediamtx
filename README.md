@@ -1,4 +1,3 @@
-THIS VERSION HAS A WEB PORTAL GUI - no more by hand unless something is missing.
 <h1 align="center">
   <a href="https://mediamtx.org">
     <img src="logo.png" alt="MediaMTX">
@@ -174,3 +173,44 @@ an encryption passphrase so strangers can't publish into your server.
 > runs on). And when syncing this fork with upstream, never choose GitHub's
 > "discard commits" option — that deletes the portal. Resolve conflicts and
 > re-test instead.
+
+#### Start on boot (systemd, Linux)
+
+Running `./mediamtx mediamtx.yml` in a terminal is manual: it stops on
+Ctrl+C, when the terminal closes, and on reboot. For a permanent install,
+run it as a systemd service so it starts on boot and restarts if it crashes:
+
+```bash
+# stop the manual run first (Ctrl+C), then:
+useradd --system --home /opt/mediamtx --shell /usr/sbin/nologin mediamtx 2>/dev/null || true
+mkdir -p /opt/mediamtx
+cp mediamtx mediamtx.yml /opt/mediamtx/
+chown -R mediamtx:mediamtx /opt/mediamtx
+chmod 755 /opt/mediamtx/mediamtx
+
+cat > /etc/systemd/system/mediamtx.service <<'UNIT'
+[Unit]
+Description=MediaMTX (with web portal)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=mediamtx
+WorkingDirectory=/opt/mediamtx
+ExecStart=/opt/mediamtx/mediamtx /opt/mediamtx/mediamtx.yml
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
+systemctl daemon-reload
+systemctl enable --now mediamtx
+systemctl status mediamtx
+```
+
+Useful commands afterwards: `systemctl restart mediamtx`,
+`systemctl stop mediamtx`, and `journalctl -u mediamtx -f` for live logs.
+The service user must be able to write `/opt/mediamtx` — the portal edits
+`mediamtx.yml` (and its `.bak`) there, and recordings land there by default.
